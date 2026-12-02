@@ -484,11 +484,12 @@ function redrawDotsPlot(plot, d, color, isActive, syncRotationHandle) {
     const marker = d.dotMarkers[idx];
     marker.setLatLng([pos.lat, pos.lng]);
     marker.setStyle({
-      radius: isActive ? 4 : 2.5,
+      // 選択していない区画も背景に埋もれないよう、濃さは保ち大きさで区別する
+      radius: isActive ? 4.5 : 3.5,
       fillColor: color,
-      fillOpacity: isActive ? 0.95 : 0.45,
+      fillOpacity: isActive ? 1 : 0.85,
       color,
-      weight: 1,
+      weight: isActive ? 1.5 : 1,
     });
   });
 
@@ -504,7 +505,7 @@ function updateAreaLabel(d, position, text, color, isActive) {
   labelHtml.className = "area-label";
   labelHtml.textContent = text;
   labelHtml.style.borderColor = color;
-  labelHtml.style.opacity = isActive ? "1" : "0.6";
+  labelHtml.style.opacity = isActive ? "1" : "0.9";
   labelHtml.style.fontWeight = isActive ? "700" : "600";
   const icon = L.divIcon({
     className: "area-label-icon",
@@ -522,9 +523,10 @@ function updateAreaLabel(d, position, text, color, isActive) {
 
 // 区画の範囲を多角形で描画する（方形区画、および点数上限を超えたドット区画）
 function drawPlotPolygon(d, corners, color, isActive) {
+  // 選択していない区画も線は濃く保ち、線の太さと塗りの濃さで選択中と区別する
   const style = isActive
-    ? { weight: 3, opacity: 1, fillOpacity: 0.35 }
-    : { weight: 1.5, opacity: 0.6, fillOpacity: 0.12 };
+    ? { weight: 4, opacity: 1, fillOpacity: 0.35 }
+    : { weight: 2.5, opacity: 0.95, fillOpacity: 0.2 };
 
   if (!d.polygon) {
     d.polygon = L.polygon(corners.map((corner) => [corner.lat, corner.lng]), {
