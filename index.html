@@ -110,6 +110,15 @@
         <p class="hint">全区画の座標を書き出します（方形は4隅、ドットは全点）。</p>
       </div>
 
+      <div class="card-block">
+        <h2 class="card-label">データ読み込み</h2>
+        <input type="file" id="importJsonInput" accept=".json,application/json" hidden>
+        <div class="row">
+          <button type="button" class="btn btn-primary" id="importJsonBtn" title="このツールで書き出したJSONを読み込み、区画を復元します">JSONを読み込み</button>
+        </div>
+        <p class="hint import-status" id="importStatus" role="status" aria-live="polite">このツールで出力したJSONから区画を復元します。</p>
+      </div>
+
       <div class="card-block" id="resultSection">
         <h2 class="card-label">算出結果（選択中の区画）</h2>
         <div id="resultBox">

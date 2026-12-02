@@ -74,6 +74,9 @@ const el = {
   deletePlotBtn: document.getElementById("deletePlotBtn"),
   exportJsonBtn: document.getElementById("exportJsonBtn"),
   exportFileNameInput: document.getElementById("exportFileNameInput"),
+  importJsonBtn: document.getElementById("importJsonBtn"),
+  importJsonInput: document.getElementById("importJsonInput"),
+  importStatus: document.getElementById("importStatus"),
   baseFields: document.getElementById("baseFields"),
   latInput: document.getElementById("latInput"),
   lngInput: document.getElementById("lngInput"),
@@ -184,6 +187,50 @@ function offsetToLatLng(base, x, y) {
   return {
     lat: (latitude2 * 180) / Math.PI,
     lng: base.lng + (L * 180) / Math.PI,
+  };
+}
+
+// offsetToLatLng の逆：2点間の測地線距離[m]と、始点での方位角(北から時計回り[度])。
+// WGS84楕円体上のVincenty逆解法。JSON読み込みで方形区画の寸法・回転を復元するのに使う。
+function inverseGeodesic(p1, p2) {
+  const L = ((p2.lng - p1.lng) * Math.PI) / 180;
+  const U1 = Math.atan((1 - WGS84_F) * Math.tan((p1.lat * Math.PI) / 180));
+  const U2 = Math.atan((1 - WGS84_F) * Math.tan((p2.lat * Math.PI) / 180));
+  const sinU1 = Math.sin(U1), cosU1 = Math.cos(U1);
+  const sinU2 = Math.sin(U2), cosU2 = Math.cos(U2);
+
+  let lambda = L;
+  let lambdaPrev;
+  let sinLambda, cosLambda, sinSigma, cosSigma, sigma, sinAlpha, cosSqAlpha, cos2SigmaM;
+  let iterations = 0;
+  do {
+    sinLambda = Math.sin(lambda);
+    cosLambda = Math.cos(lambda);
+    const t1 = cosU2 * sinLambda;
+    const t2 = cosU1 * sinU2 - sinU1 * cosU2 * cosLambda;
+    sinSigma = Math.sqrt(t1 * t1 + t2 * t2);
+    if (sinSigma === 0) return { distance: 0, azimuth: 0 }; // 同一地点
+    cosSigma = sinU1 * sinU2 + cosU1 * cosU2 * cosLambda;
+    sigma = Math.atan2(sinSigma, cosSigma);
+    sinAlpha = (cosU1 * cosU2 * sinLambda) / sinSigma;
+    cosSqAlpha = 1 - sinAlpha * sinAlpha;
+    cos2SigmaM = cosSqAlpha !== 0 ? cosSigma - (2 * sinU1 * sinU2) / cosSqAlpha : 0;
+    const C = (WGS84_F / 16) * cosSqAlpha * (4 + WGS84_F * (4 - 3 * cosSqAlpha));
+    lambdaPrev = lambda;
+    lambda = L + (1 - C) * WGS84_F * sinAlpha *
+      (sigma + C * sinSigma * (cos2SigmaM + C * cosSigma * (-1 + 2 * cos2SigmaM * cos2SigmaM)));
+  } while (Math.abs(lambda - lambdaPrev) > 1e-12 && ++iterations < 100);
+
+  const uSq = (cosSqAlpha * (WGS84_A * WGS84_A - WGS84_B * WGS84_B)) / (WGS84_B * WGS84_B);
+  const A = 1 + (uSq / 16384) * (4096 + uSq * (-768 + uSq * (320 - 175 * uSq)));
+  const B = (uSq / 1024) * (256 + uSq * (-128 + uSq * (74 - 47 * uSq)));
+  const deltaSigma = B * sinSigma * (cos2SigmaM + (B / 4) * (cosSigma * (-1 + 2 * cos2SigmaM * cos2SigmaM) -
+    (B / 6) * cos2SigmaM * (-3 + 4 * sinSigma * sinSigma) * (-3 + 4 * cos2SigmaM * cos2SigmaM)));
+
+  const alpha1 = Math.atan2(cosU2 * sinLambda, cosU1 * sinU2 - sinU1 * cosU2 * cosLambda);
+  return {
+    distance: WGS84_B * A * (sigma - deltaSigma),
+    azimuth: normalizeAngle((alpha1 * 180) / Math.PI),
   };
 }
 
@@ -788,8 +835,138 @@ function exportNaviJson() {
   downloadFile(JSON.stringify(data, null, 2), "application/json", exportFileName(".json"));
 }
 
+// 浮動小数の計算誤差（99.99999998 など）を丸める
+function roundFine(n) {
+  return Math.round(n * 1e6) / 1e6;
+}
+
+function toLatLngPair(pair) {
+  if (!Array.isArray(pair) || pair.length < 2) return null;
+  const lng = Number(pair[0]);
+  const lat = Number(pair[1]);
+  if (!isFinite(lat) || !isFinite(lng)) return null;
+  return { lat, lng };
+}
+
+// 出力JSONの1区画分から区画データを復元する（exportNaviJson の逆）。
+// - ドット: params に配置条件がそのまま入っているので、それを使う
+// - 方形: corners（基準点から時計回りの4隅）から縦横・回転角度を逆算する
+function plotFromJson(item) {
+  if (!item || typeof item !== "object") throw new Error("区画データの形式が不正です");
+
+  if (item.type === "dots") {
+    const p = item.params;
+    if (!p) throw new Error("ドット区画に params がありません");
+    const lat = Number(p.cp_lat);
+    const lng = Number(p.cp_lon);
+    const values = {
+      azimuth: Number(p.manual_azimuth),
+      rowSpacing: Number(p.tree_space_height),
+      colSpacing: Number(p.tree_space_width),
+      rows: Math.round(Number(p.tree_height)),
+      cols: Math.round(Number(p.tree_width)),
+    };
+    if (![lat, lng, ...Object.values(values)].every(isFinite)) {
+      throw new Error("ドット区画の params に数値でない値があります");
+    }
+    if (values.rows < 1 || values.cols < 1 || values.rowSpacing < 0 || values.colSpacing < 0) {
+      throw new Error("ドット区画の行数・列数・点間距離が不正です");
+    }
+    return createPlot({ type: "dots", lat, lng, ...values });
+  }
+
+  if (item.type === "rect" || item.type === undefined) {
+    const corners = Array.isArray(item.corners) ? item.corners.map(toLatLngPair) : [];
+    if (corners.length !== 4 || corners.some((c) => !c)) {
+      throw new Error("方形区画の corners は4点の [経度, 緯度] が必要です");
+    }
+    const [c0, c1, , c3] = corners;
+    const widthSide = inverseGeodesic(c0, c1);
+    const heightSide = inverseGeodesic(c0, c3);
+    // 横の辺は「北から rotation+90°」方向、縦の辺は「rotation」方向を向いている
+    let rotation = 0;
+    if (widthSide.distance > 0) rotation = widthSide.azimuth - 90;
+    else if (heightSide.distance > 0) rotation = heightSide.azimuth;
+    return createPlot({
+      type: "rect",
+      lat: c0.lat,
+      lng: c0.lng,
+      width: roundFine(widthSide.distance),
+      height: roundFine(heightSide.distance),
+      rotation: roundFine(normalizeAngle(rotation)),
+    });
+  }
+
+  throw new Error(`未対応の区画タイプ: ${item.type}`);
+}
+
+function setImportStatus(text, isError = false) {
+  el.importStatus.textContent = text;
+  el.importStatus.classList.toggle("error", isError);
+}
+
+async function importNaviJson(file) {
+  try {
+    let data;
+    try {
+      data = JSON.parse(await file.text());
+    } catch {
+      throw new Error("JSONとして読み込めませんでした");
+    }
+    if (!data || !Array.isArray(data.plots)) {
+      throw new Error("plots が見つかりません（このツールで出力したJSONを選んでください）");
+    }
+
+    const imported = [];
+    const failures = [];
+    data.plots.forEach((item, idx) => {
+      try {
+        imported.push(plotFromJson(item));
+      } catch (error) {
+        failures.push(`${(item && item.name) || `${idx + 1}件目`}: ${error.message}`);
+      }
+    });
+    if (imported.length === 0) {
+      throw new Error(failures.length ? failures.join(" / ") : "区画が1つもありません");
+    }
+
+    // 既存の区画がある場合は、置き換えるか追加するかを選ぶ
+    if (plots.length > 0) {
+      const replace = window.confirm(
+        `${imported.length}件の区画を読み込みます。\n\nOK: 既存の区画を削除して置き換え\nキャンセル: 既存の区画の後ろに追加`
+      );
+      if (replace) {
+        plots.forEach((p) => removePlotDrawing(p.id));
+        plots = [];
+      }
+    }
+    plots.push(...imported);
+
+    // 出力時のファイル名を引き継ぐ
+    el.exportFileNameInput.value = file.name.replace(/\.json$/i, "");
+
+    selectPlot(imported[0].id);
+    fitPlots(imported);
+
+    const message = `${file.name} から${imported.length}件の区画を読み込みました。`;
+    setImportStatus(
+      failures.length ? `${message}（${failures.length}件はスキップ: ${failures.join(" / ")}）` : message,
+      failures.length > 0
+    );
+  } catch (error) {
+    setImportStatus(`読み込み失敗: ${error.message || error}`, true);
+  } finally {
+    el.importJsonInput.value = "";
+  }
+}
+
 function wirePlotManagerEvents() {
   el.exportJsonBtn.addEventListener("click", exportNaviJson);
+  el.importJsonBtn.addEventListener("click", () => el.importJsonInput.click());
+  el.importJsonInput.addEventListener("change", () => {
+    const file = el.importJsonInput.files[0];
+    if (file) importNaviJson(file);
+  });
   el.addRectPlotBtn.addEventListener("click", () => addPlot("rect"));
   el.addDotsPlotBtn.addEventListener("click", () => addPlot("dots"));
   el.deletePlotBtn.addEventListener("click", deletePlot);
