@@ -7,7 +7,7 @@
 <script src="theme.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -15,48 +15,75 @@
 <div id="app">
   <aside id="panel">
     <header class="panel-header">
-      <div>
-        <h1>植林予定区画 検討ツール</h1>
-        <p class="subtitle">区画の位置・寸法を設計し、面積を算出</p>
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 6.5 11h3L5 17h14l-4.5-6h3Z"/><path d="M12 17v4"/></svg>
+        </span>
+        <div class="brand-text">
+          <h1>植林予定区画 検討ツール</h1>
+          <p class="subtitle">区画の位置・寸法を設計し、面積を算出</p>
+        </div>
       </div>
       <button type="button" id="themeToggle" class="theme-toggle" title="ダークモード切替" aria-label="ダークモードに切り替え">🌙</button>
     </header>
+
+    <div class="summary" id="totalBox" aria-label="全区画合計">
+      <div class="summary-item">
+        <span class="summary-label">区画数</span>
+        <span class="summary-value"><span id="resultPlotCount">-</span><span class="unit">区画</span></span>
+      </div>
+      <div class="summary-divider" aria-hidden="true"></div>
+      <div class="summary-item">
+        <span class="summary-label">合計面積</span>
+        <span class="summary-value"><span id="resultTotalArea">-</span><span class="unit">ha</span></span>
+      </div>
+    </div>
+
     <p class="error" id="mapError"></p>
 
-    <section class="card" id="controls" hidden>
-      <div class="card-block">
-        <h2 class="card-label">区画一覧</h2>
+    <div class="stack" id="controls" hidden>
+
+      <section class="card">
+        <h2 class="card-title">
+          <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>
+          区画一覧
+          <span class="card-aside">ドラッグで並び替え</span>
+        </h2>
         <div class="tab-bar" id="tabBar"></div>
         <div class="row">
-          <button type="button" class="btn btn-primary" id="addRectPlotBtn">＋ 方形区画</button>
-          <button type="button" class="btn btn-primary" id="addDotsPlotBtn">＋ ドット配置</button>
+          <button type="button" class="btn btn-primary" id="addRectPlotBtn">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 9v6M9 12h6"/></svg>
+            方形区画
+          </button>
+          <button type="button" class="btn btn-primary" id="addDotsPlotBtn">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="6" cy="6" r="1.8"/><circle cx="12" cy="6" r="1.8"/><circle cx="18" cy="6" r="1.8"/><circle cx="6" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="18" cy="12" r="1.8"/><circle cx="6" cy="18" r="1.8"/><circle cx="12" cy="18" r="1.8"/><circle cx="18" cy="18" r="1.8"/></svg>
+            ドット配置
+          </button>
         </div>
-        <div class="row">
-          <button type="button" class="btn btn-destructive" id="deletePlotBtn">この区画を削除</button>
-        </div>
-      </div>
+        <button type="button" class="btn btn-destructive btn-block" id="deletePlotBtn">
+          <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>
+          この区画を削除
+        </button>
+      </section>
 
-      <div class="card-block">
-        <h2 class="card-label">GeoTIFFオーバーレイ</h2>
-        <input type="file" id="geoTiffInput" accept=".tif,.tiff,.geotiff,image/tiff" hidden>
-        <div class="row">
-          <button type="button" class="btn btn-primary" id="geoTiffChooseBtn">GeoTIFFを選択</button>
-          <button type="button" class="btn btn-destructive" id="geoTiffRemoveBtn" hidden>削除</button>
-        </div>
-        <p class="hint geo-tiff-status" id="geoTiffStatus" role="status" aria-live="polite">未読み込み</p>
-      </div>
-
-      <div class="card-block" id="baseFields">
-        <h2 class="card-label">基準点</h2>
+      <section class="card" id="baseFields">
+        <h2 class="card-title">
+          <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></svg></span>
+          基準点
+        </h2>
         <div class="row">
           <label class="field">緯度<input type="number" id="latInput" step="0.000001"></label>
           <label class="field">経度<input type="number" id="lngInput" step="0.000001"></label>
         </div>
         <p class="hint">選択中の区画のマーカーをドラッグすると基準点を設定できます（地図のクリックでは変わりません）。方形は区画の角、ドットはグリッドの原点になります。</p>
-      </div>
+      </section>
 
-      <div class="card-block" id="rectFields">
-        <h2 class="card-label">区画の寸法（方形）</h2>
+      <section class="card" id="rectFields">
+        <h2 class="card-title">
+          <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.3 15.3 8.7 2.7a1 1 0 0 0-1.4 0L2.7 7.3a1 1 0 0 0 0 1.4l12.6 12.6a1 1 0 0 0 1.4 0l4.6-4.6a1 1 0 0 0 0-1.4Z"/><path d="m7.5 10.5 2-2M10.5 13.5l2-2M13.5 16.5l2-2"/></svg></span>
+          区画の寸法
+          <span class="card-aside">方形</span>
+        </h2>
         <p class="hint">🔒で値を1つ固定できます。固定した値は変わらず、残り2つが連動して再計算されます。</p>
         <div class="row">
           <label class="field">縦の長さ (m)
@@ -81,10 +108,14 @@
           </label>
           <label class="field">回転角度 (°／北から時計回り)<input type="number" id="rotationInput" step="1" value="0"></label>
         </div>
-      </div>
+      </section>
 
-      <div class="card-block" id="dotsFields" hidden>
-        <h2 class="card-label">配置の設定（ドット）</h2>
+      <section class="card" id="dotsFields" hidden>
+        <h2 class="card-title">
+          <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="6" r="2"/><circle cx="12" cy="6" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="6" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18" cy="12" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="12" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg></span>
+          配置の設定
+          <span class="card-aside">ドット</span>
+        </h2>
         <p class="hint">基準点を原点として東方向に列、北方向に行を並べ、方位角で全体を回転します。</p>
         <div class="row">
           <label class="field">列方向の点間距離 (m)<input type="number" id="colSpacingInput" min="0" step="0.1"></label>
@@ -97,53 +128,82 @@
         <div class="row">
           <label class="field">方位角 (°／北から時計回り)<input type="number" id="azimuthInput" step="1" value="0"></label>
         </div>
-      </div>
+      </section>
 
-      <div class="card-block">
-        <h2 class="card-label">データ出力</h2>
+      <section class="card card-result" id="resultSection">
+        <h2 class="card-title">
+          <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/></svg></span>
+          算出結果
+          <span class="card-aside">選択中の区画</span>
+        </h2>
+        <div id="resultBox">
+          <div class="stat-grid">
+            <div class="stat">
+              <span class="stat-label">面積</span>
+              <span class="stat-line"><span class="stat-value" id="resultArea">-</span><span class="unit">ha</span></span>
+            </div>
+            <div class="stat">
+              <span class="stat-label">周囲長</span>
+              <span class="stat-line"><span class="stat-value" id="resultPerimeter">-</span><span class="unit">m</span></span>
+            </div>
+          </div>
+          <p class="list-label">4隅の座標（基準点から時計回り）</p>
+          <ol class="coord-list" id="cornerList"></ol>
+        </div>
+        <div id="dotsResultBox" hidden>
+          <div class="stat-grid">
+            <div class="stat">
+              <span class="stat-label">点数</span>
+              <span class="stat-line"><span class="stat-value" id="resultPointCount">-</span><span class="unit">点</span></span>
+            </div>
+            <div class="stat">
+              <span class="stat-label">配置範囲</span>
+              <span class="stat-line"><span class="stat-value stat-value-sm" id="resultGridSize">-</span><span class="unit">m</span></span>
+            </div>
+          </div>
+          <p class="hint notice" id="dotsCapHint" hidden>点数が2000点を超えるため、地図上には点を描かず、グリッド範囲を区画として表示しています（データ出力は全点）。</p>
+          <p class="list-label">グリッド範囲の4隅（基準点から時計回り）</p>
+          <ol class="coord-list" id="dotsCornerList"></ol>
+        </div>
+        <p class="hint">合計面積には、ドット区画の配置範囲（点間の外接矩形）の面積を含みます。</p>
+      </section>
+
+      <section class="card">
+        <h2 class="card-title">
+          <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/></svg></span>
+          データ出力
+        </h2>
         <div class="row">
           <label class="field">出力ファイル名<input type="text" id="exportFileNameInput" value="植林座標" placeholder="植林座標"></label>
         </div>
-        <div class="row">
-          <button type="button" class="btn btn-primary" id="exportJsonBtn" title="現場ナビ（Geo Field Studio）で読み込む用のデータを書き出します">現場ナビ用データ出力（JSON）</button>
-        </div>
+        <button type="button" class="btn btn-primary btn-block" id="exportJsonBtn" title="現場ナビ（Geo Field Studio）で読み込む用のデータを書き出します">現場ナビ用データ出力（JSON）</button>
         <p class="hint">全区画の座標を書き出します（方形は4隅、ドットは全点）。</p>
-      </div>
+      </section>
 
-      <div class="card-block">
-        <h2 class="card-label">データ読み込み</h2>
+      <section class="card">
+        <h2 class="card-title">
+          <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 21h14"/></svg></span>
+          データ読み込み
+        </h2>
         <input type="file" id="importJsonInput" accept=".json,application/json" hidden>
-        <div class="row">
-          <button type="button" class="btn btn-primary" id="importJsonBtn" title="このツールで書き出したJSONを読み込み、区画を復元します">JSONを読み込み</button>
-        </div>
+        <button type="button" class="btn btn-secondary btn-block" id="importJsonBtn" title="このツールで書き出したJSONを読み込み、区画を復元します">JSONを読み込み</button>
         <p class="hint import-status" id="importStatus" role="status" aria-live="polite">このツールで出力したJSONから区画を復元します。</p>
-      </div>
+      </section>
 
-      <div class="card-block" id="resultSection">
-        <h2 class="card-label">算出結果（選択中の区画）</h2>
-        <div id="resultBox">
-          <p>面積 <span class="stat-value" id="resultArea">-</span><span class="unit">ha</span></p>
-          <p>周囲長 <span class="stat-value" id="resultPerimeter">-</span><span class="unit">m</span></p>
-          <p class="hint">4隅の座標（基準点から時計回り）</p>
-          <ol id="cornerList"></ol>
+      <section class="card">
+        <h2 class="card-title">
+          <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></svg></span>
+          GeoTIFFオーバーレイ
+        </h2>
+        <input type="file" id="geoTiffInput" accept=".tif,.tiff,.geotiff,image/tiff" hidden>
+        <div class="row">
+          <button type="button" class="btn btn-secondary" id="geoTiffChooseBtn">GeoTIFFを選択</button>
+          <button type="button" class="btn btn-destructive" id="geoTiffRemoveBtn" hidden>削除</button>
         </div>
-        <div id="dotsResultBox" hidden>
-          <p>点数 <span class="stat-value" id="resultPointCount">-</span><span class="unit">点</span></p>
-          <p>配置範囲 <span class="stat-value" id="resultGridSize">-</span><span class="unit">m</span></p>
-          <p class="hint" id="dotsCapHint" hidden>点数が2000点を超えるため、地図上には点を描かず、グリッド範囲を区画として表示しています（データ出力は全点）。</p>
-          <p class="hint">グリッド範囲の4隅（基準点から時計回り）</p>
-          <ol id="dotsCornerList"></ol>
-        </div>
-      </div>
+        <p class="hint geo-tiff-status" id="geoTiffStatus" role="status" aria-live="polite">未読み込み</p>
+      </section>
 
-      <div class="card-block">
-        <h2 class="card-label">全区画合計</h2>
-        <div id="totalBox">
-          <p><span class="badge badge-solid" id="resultPlotCount">-</span><span class="total-text">区画／合計</span><span class="stat-value" id="resultTotalArea">-</span><span class="unit">ha</span></p>
-        </div>
-        <p class="hint">ドット区画は配置範囲（点間の外接矩形）の面積を含みます。</p>
-      </div>
-    </section>
+    </div>
   </aside>
 
   <main id="map"></main>
