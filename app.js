@@ -839,6 +839,11 @@ function exportNaviJson() {
             tree_width: Math.max(1, Math.round(plot.cols)),
           }
         : null,
+      // 方形の入力値。読み込み時に4隅から逆算せず、この値をそのまま復元に使う
+      // （ナビは params を見るため、params には入れず別項目にしている）
+      design: plot.type === "rect"
+        ? { width: plot.width, height: plot.height, rotation: normalizeAngle(plot.rotation) }
+        : null,
       corners: exportPoints(plot).map((pt) => [pt.lng, pt.lat]),
     })),
   };
@@ -892,6 +897,22 @@ function plotFromJson(item) {
       throw new Error("方形区画の corners は4点の [経度, 緯度] が必要です");
     }
     const [c0, c1, , c3] = corners;
+
+    // 保存された入力値があればそのまま使う
+    const dsn = item.design;
+    if (dsn && [dsn.width, dsn.height, dsn.rotation].every((v) => isFinite(Number(v)) && v !== null)
+        && Number(dsn.width) >= 0 && Number(dsn.height) >= 0) {
+      return createPlot({
+        type: "rect",
+        lat: c0.lat,
+        lng: c0.lng,
+        width: Number(dsn.width),
+        height: Number(dsn.height),
+        rotation: Number(dsn.rotation),
+      });
+    }
+
+    // 古いJSON（design なし）は4隅から逆算する
     const widthSide = inverseGeodesic(c0, c1);
     const heightSide = inverseGeodesic(c0, c3);
     // 横の辺は「北から rotation+90°」方向、縦の辺は「rotation」方向を向いている
